@@ -1,14 +1,33 @@
 import { Contact } from "../models/Contact.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
+import {
+  optionalString,
+  pickAllowed,
+  requireObjectId,
+  searchRegExp,
+  v,
+} from "../utils/validate.js";
+
+const contactFields = {
+  name: v.string(200),
+  email: v.string(200),
+  phone: v.string(50),
+  company: v.string(200),
+  title: v.string(200),
+  tags: v.stringArray(),
+  notes: v.string(5000),
+  favorite: v.boolean,
+};
 
 export const getContacts = asyncHandler(async (req, res) => {
-  const { search, tag } = req.query;
   const filter = { owner: req.user._id };
+  const tag = optionalString(req.query.tag, "tag", { max: 100 });
+  const search = optionalString(req.query.search, "search", { max: 200 });
 
   if (tag) filter.tags = tag;
   if (search) {
-    const rx = new RegExp(search, "i");
+    const rx = searchRegExp(search);
     filter.$or = [{ name: rx }, { email: rx }, { company: rx }];
   }
 
@@ -21,7 +40,7 @@ export const getContacts = asyncHandler(async (req, res) => {
 
 export const getContact = asyncHandler(async (req, res) => {
   const contact = await Contact.findOne({
-    _id: req.params.id,
+    _id: requireObjectId(req.params.id),
     owner: req.user._id,
   });
 
@@ -31,15 +50,16 @@ export const getContact = asyncHandler(async (req, res) => {
 });
 
 export const createContact = asyncHandler(async (req, res) => {
-  const contact = await Contact.create({ ...req.body, owner: req.user._id });
+  const data = pickAllowed(req.body, contactFields);
+  const contact = await Contact.create({ ...data, owner: req.user._id });
   res.status(201).json({ success: true, contact });
 });
 
 export const updateContact = asyncHandler(async (req, res) => {
-  const { owner, ...updates } = req.body;
+  const updates = pickAllowed(req.body, contactFields);
   const contact = await Contact.findOneAndUpdate(
-    { _id: req.params.id, owner: req.user._id },
-    updates,
+    { _id: requireObjectId(req.params.id), owner: req.user._id },
+    { $set: updates },
     { new: true, runValidators: true },
   );
   if (!contact) throw new ApiError(404, "Contact not found");
@@ -48,7 +68,7 @@ export const updateContact = asyncHandler(async (req, res) => {
 
 export const deleteContact = asyncHandler(async (req, res) => {
   const contact = await Contact.findOneAndDelete({
-    _id: req.params.id,
+    _id: requireObjectId(req.params.id),
     owner: req.user._id,
   });
   if (!contact) {

@@ -2,6 +2,22 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { generateToken } from "../utils/generateToken.js";
 import { User } from "../models/User.js";
+import {
+  optionalString,
+  requirePlainObject,
+  requireString,
+} from "../utils/validate.js";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const requireEmail = (value) => {
+  const email = requireString(value, "email", { max: 200 }).toLowerCase();
+  if (!EMAIL_RE.test(email)) throw new ApiError(400, "Invalid email");
+  return email;
+};
+
+const requirePassword = (value) =>
+  requireString(value, "password", { max: 200, trim: false });
 
 const toClientUser = (user) => ({
   id: user._id,
@@ -14,13 +30,17 @@ const toClientUser = (user) => ({
 });
 
 export const registerUser = asyncHandler(async (req, res) => {
-  const { name, email, password, company } = req.body;
+  requirePlainObject(req.body);
+  const name = requireString(req.body.name, "name", { max: 200 });
+  const email = requireEmail(req.body.email);
+  const password = requirePassword(req.body.password);
+  const company = optionalString(req.body.company, "company", { max: 200 });
 
-  if (!name || !email || !password) {
+  if (!name || !password) {
     throw new ApiError(400, "Please add all fields");
   }
 
-  const exists = await User.findOne({ email: email.toLowerCase() });
+  const exists = await User.findOne({ email });
   if (exists) {
     throw new ApiError(409, "User already exists");
   }
@@ -35,13 +55,15 @@ export const registerUser = asyncHandler(async (req, res) => {
 });
 
 export const login = asyncHandler(async (req, res) => {
-  const { email, password } = req.body;
+  requirePlainObject(req.body);
+  const email = requireEmail(req.body.email);
+  const password = requirePassword(req.body.password);
 
-  if (!email || !password) {
+  if (!password) {
     throw new ApiError(400, "Please add all fields");
   }
 
-  const user = await User.findOne({ email: email.toLowerCase() }).select(
+  const user = await User.findOne({ email }).select(
     "+password",
   );
   // console.log("Found user:", user); //* DEBUG & TEST
@@ -64,13 +86,16 @@ export const getMe = asyncHandler(async (req, res) => {
 });
 
 export const updateMe = asyncHandler(async (req, res) => {
-  const { name, company, avatar, password } = req.body;
+  requirePlainObject(req.body);
   const user = req.user;
 
-  if (name !== undefined) user.name = name;
-  if (company !== undefined) user.company = company;
-  if (avatar !== undefined) user.avatar = avatar;
-  if (password) user.password = password;
+  if (req.body.name !== undefined)
+    user.name = requireString(req.body.name, "name", { max: 200 });
+  if (req.body.company !== undefined)
+    user.company = requireString(req.body.company, "company", { max: 200 });
+  if (req.body.avatar !== undefined)
+    user.avatar = requireString(req.body.avatar, "avatar", { max: 2000 });
+  if (req.body.password) user.password = requirePassword(req.body.password);
 
   await user.save();
 

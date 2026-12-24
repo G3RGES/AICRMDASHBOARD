@@ -1,6 +1,11 @@
 import { Lead } from "../models/Lead.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import {
+  optionalString,
+  requireObjectId,
+  requirePlainObject,
+} from "../utils/validate.js";
 
 import {
   generateLeadSummary,
@@ -10,15 +15,16 @@ import {
 } from "../services/ai.service.js";
 
 const resolveLead = async (req) => {
+  requirePlainObject(req.body);
   if (req.body.leadId) {
     const lead = await Lead.findOne({
-      _id: req.body.leadId,
+      _id: requireObjectId(req.body.leadId, "leadId"),
       owner: req.user._id,
     });
     if (!lead) throw new ApiError(404, "Lead not found");
     return lead;
   }
-  if (req.body.lead) return req.body.lead;
+  if (req.body.lead) return requirePlainObject(req.body.lead, "lead");
   throw new ApiError(400, "leadId or lead is required");
 };
 
@@ -36,7 +42,7 @@ export const leadSummary = asyncHandler(async (req, res) => {
 
   if (req.body.leadId) {
     await Lead.updateOne(
-      { _id: req.body.leadId, owner: req.user._id },
+      { _id: requireObjectId(req.body.leadId, "leadId"), owner: req.user._id },
       { $set: { aiSummary: result.summary, aiRiskScore: result.riskScore } },
     );
   }
@@ -46,7 +52,8 @@ export const leadSummary = asyncHandler(async (req, res) => {
 
 export const generateEmailDraft = asyncHandler(async (req, res) => {
   const lead = await resolveLead(req);
-  const { purpose, tone } = req.body;
+  const purpose = optionalString(req.body.purpose, "purpose", { max: 500 });
+  const tone = optionalString(req.body.tone, "tone", { max: 100 });
 
   const result = await generateEmail({
     lead,
@@ -59,7 +66,9 @@ export const generateEmailDraft = asyncHandler(async (req, res) => {
 });
 
 export const salesInsights = asyncHandler(async (req, res) => {
+  requirePlainObject(req.body);
   let stats = req.body.stats;
+  if (stats !== undefined) requirePlainObject(stats, "stats");
 
   if (!stats) {
     const leads = await Lead.find({ owner: req.user._id });

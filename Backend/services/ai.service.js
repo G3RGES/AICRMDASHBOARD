@@ -31,7 +31,9 @@ const generateJSON = async (prompt, schema) => {
       contents: prompt,
       config: {
         responseMimeType: "application/json",
-        responseSchema: schema,
+        // Schemas below are plain JSON Schema; @google/genai v3 expects
+        // them via responseJsonSchema (responseSchema is the OpenAPI subset).
+        responseJsonSchema: schema,
         temperature: 0.6,
       },
     });

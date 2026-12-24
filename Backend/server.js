@@ -5,6 +5,7 @@ import morgan from "morgan";
 
 import { connectDB } from "./config/db.js";
 import { notFound, errorHandler } from "./middleware/error_middleware.js";
+import { apiLimiter, authLimiter, aiLimiter } from "./middleware/rateLimit.js";
 
 import authRoutes from "./routes/auth.route.js";
 import leadRoutes from "./routes/lead.routes.js";
@@ -16,6 +17,9 @@ import analyticsRoutes from "./routes/analytics.route.js";
 
 const app = express();
 
+// Behind a hosting proxy in production so rate limiting sees real client IPs.
+app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
+
 //* Middleware
 app.use(
   cors({
@@ -25,11 +29,15 @@ app.use(
 );
 
 app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: true }));
+// extended:false — no nested-object parsing of form bodies (query injection).
+app.use(express.urlencoded({ extended: false }));
 
 if (process.env.NODE_ENV !== "production") {
   app.use(morgan("dev"));
 }
+
+//* Rate limiting (all API routes; stricter for auth + AI below)
+app.use("/api", apiLimiter);
 
 //* Routes
 app.get("/api/health", (req, res) => {
@@ -39,12 +47,12 @@ app.get("/api/health", (req, res) => {
     message: "Server is running | TTP CRM API",
   });
 });
-app.use("/api/auth", authRoutes);
+app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/leads", leadRoutes);
 app.use("/api/contacts", contactRoutes);
 app.use("/api/notes", noteRoutes);
 app.use("/api/tasks", taskRoutes);
-app.use("/api/ai", aiRoutes);
+app.use("/api/ai", aiLimiter, aiRoutes);
 app.use("/api/analytics", analyticsRoutes);
 
 //* Error handlers
